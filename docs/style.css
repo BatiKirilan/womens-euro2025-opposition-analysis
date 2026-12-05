@@ -196,3 +196,24 @@ footer a { color: var(--text-secondary); }
 .howto li { margin: 4px 0; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .overflow { overflow-x: auto; }
+
+/* ---------- interactive maps ---------- */
+.map-h { font-size: 13px; margin: 18px 0 8px; color: var(--text-primary); }
+.map-tools { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 6px 0 8px; }
+.map-tools label { display: flex; gap: 8px; align-items: center; color: var(--text-secondary); font-weight: 500; max-width: 100%; }
+.map-tools select { max-width: 220px; min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.chip .sw { width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; display: inline-block; vertical-align: 0; }
+.chip[aria-pressed="false"] .sw { opacity: .35; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 2px; background: var(--surface-1); }
+.seg button { border: 0; background: none; font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 999px; color: var(--text-secondary); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent-wash); color: var(--text-primary); font-weight: 600; }
+.map-sum { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.chart .pt { cursor: pointer; }
+.chart .pt:hover .vis, .chart .pt.on .vis { stroke: var(--text-primary); stroke-width: 0.45; }
+.chip:focus-visible, .seg button:focus-visible { outline: 2px solid var(--home); outline-offset: 2px; }
+
+@media (max-width: 520px) {
+  .mrow { grid-template-columns: minmax(0, 1fr) 50px 76px 30px; gap: 6px; }
+  .map-tools select { max-width: 100%; }
+}

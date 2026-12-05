@@ -136,6 +136,30 @@ def decision_examples(options: pd.DataFrame, decisions: pd.DataFrame, frames: pd
     return out
 
 
+SHOT_KIND = {"open": 0, "set": 1, "counter": 2, "pen": 3}
+LOSS_KIND = {"pass": 0, "dispossessed": 1, "miscontrol": 2}
+
+
+def _shot_rows(sh: pd.DataFrame, opponent: pd.Series) -> list[list]:
+    """[x, y, xG, goal, kind, player, minute, opponent, header] per shot."""
+    kind = np.where(sh["shot_type"] == "Penalty", SHOT_KIND["pen"],
+                    np.where(sh["set_piece"], SHOT_KIND["set"],
+                             np.where(sh["counter"], SHOT_KIND["counter"], SHOT_KIND["open"])))
+    return [[_r(x, 1), _r(y, 1), _r(xg, 3), int(g), int(k), pl, int(mi), o, int(b == "Head")]
+            for x, y, xg, g, k, pl, mi, o, b in zip(
+                sh["x"], sh["y"], sh["shot_xg"], sh["goal"], kind, sh["player"], sh["minute"],
+                opponent, sh["shot_body_part"], strict=True)]
+
+
+def _loss_rows(lo: pd.DataFrame, opp: dict) -> list[list]:
+    """[x, y, player, minute, kind, opponent] per ball loss."""
+    kind = lo["type"].map({"Dispossessed": LOSS_KIND["dispossessed"],
+                           "Miscontrol": LOSS_KIND["miscontrol"]}).fillna(LOSS_KIND["pass"])
+    return [[_r(x, 1), _r(y, 1), pl, int(mi), int(k), opp[(m, t)]]
+            for x, y, pl, mi, k, m, t in zip(lo["x"], lo["y"], lo["player"], lo["minute"],
+                                             kind, lo["match_id"], lo["team"], strict=True)]
+
+
 def build_dashboard_data(ev: pd.DataFrame, matches: pd.DataFrame, options: pd.DataFrame,
                          decisions: pd.DataFrame, frames: pd.DataFrame, value_grid: np.ndarray,
                          model_info: dict, out: Path) -> dict:
@@ -151,6 +175,7 @@ def build_dashboard_data(ev: pd.DataFrame, matches: pd.DataFrame, options: pd.Da
                  | ((ev["type"] == "Pass") & ev["pass_outcome"].isin(["Incomplete", "Out"])
                     & ev["pass_type"].isna())) & (ev["x"] < 60)]
 
+    opp = T._opponent_map(ev)
     teams = {}
     for t in prof.index:
         ms = matches[(matches["home"] == t) | (matches["away"] == t)].sort_values("date")
@@ -176,15 +201,9 @@ def build_dashboard_data(ev: pd.DataFrame, matches: pd.DataFrame, options: pd.Da
             "metrics": {k: _r(prof.loc[t, k], 3) for k in T.METRICS},
             "ranks": {k: int(rk.loc[t, k]) for k in T.METRICS},
             "plan": game_plan(prof.loc[t], rk.loc[t], n),
-            "shots_for": [[_r(a, 1), _r(b, 1), _r(x, 3), int(g), int(sp), int(c)]
-                          for a, b, x, g, sp, c in zip(sf["x"], sf["y"], sf["shot_xg"],
-                                                       sf["goal"], sf["set_piece"],
-                                                       sf["counter"], strict=True)],
-            "shots_against": [[_r(a, 1), _r(b, 1), _r(x, 3), int(g), int(sp), int(c)]
-                              for a, b, x, g, sp, c in zip(sa["x"], sa["y"], sa["shot_xg"],
-                                                           sa["goal"], sa["set_piece"],
-                                                           sa["counter"], strict=True)],
-            "losses": [[_r(a, 1), _r(b, 1)] for a, b in zip(lo["x"], lo["y"], strict=True)],
+            "shots_for": _shot_rows(sf, sf["against"]),
+            "shots_against": _shot_rows(sa, sa["team"]),
+            "losses": _loss_rows(lo, opp),
             "key_players": [{"player": r.player, "position": r.position, "xg": _r(r.xg),
                              "xa": _r(r.xa), "goals": int(r.goals)}
                             for r in key.itertuples()],

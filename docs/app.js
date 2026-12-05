@@ -73,10 +73,17 @@ function showTip(evt, value, ...lines) {
   tip.style.top = y + "px";
 }
 const hideTip = () => (tip.hidden = true);
+// Mouse: follow the pointer. Touch and pen: tap to show, tap anywhere else to hide.
 function hoverable(node, fn) {
-  node.addEventListener("pointermove", (e) => fn(e));
-  node.addEventListener("pointerleave", hideTip);
+  node.addEventListener("pointermove", (e) => e.pointerType === "mouse" && fn(e));
+  node.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && hideTip());
+  node.addEventListener("click", (e) => {
+    e.stopPropagation();
+    fn(e);
+  });
 }
+document.addEventListener("click", hideTip);
+window.addEventListener("scroll", hideTip, { passive: true });
 
 // ---------- tables ----------
 function renderTable(table, columns, rows, { selected, onRowClick, sortKey, sortDir = -1 } = {}) {
@@ -265,37 +272,103 @@ function drawLanes(team) {
   );
 }
 
-function drawLosses(team) {
-  const svg = pitch($("loss-map"), 0, 60);
-  const c = cssVar("--bad");
-  for (const [x, y] of team.losses) svgEl("circle", { cx: x, cy: y, r: 0.9, fill: c, "fill-opacity": 0.55 }, svg);
+// ---------- interactive maps ----------
+const cleanName = (n) => (n || "").replace(/\s+/g, " ").trim();
+const LOSS_KINDS = ["pass", "dispossessed", "miscontrol"];
+const SHOT_KINDS = [["open", "--text-secondary"], ["set", "--home"], ["counter", "--away"], ["pen", "--good"]];
+const mapState = { team: null, lossPlayer: "", lossKind: -1, side: "against", kinds: new Set([0, 1, 2, 3]), goals: false };
+
+function resetMapState(team) {
+  if (mapState.team === team) return;
+  Object.assign(mapState, { team, lossPlayer: "", lossKind: -1, side: "against", kinds: new Set([0, 1, 2, 3]), goals: false });
 }
 
-function shotColor(s) {
-  return s[4] ? cssVar("--home") : s[5] ? cssVar("--away") : cssVar("--text-secondary");
+// A point = visible mark + larger invisible hit area, grouped so hover/tap highlights it.
+function point(svg, x, y, r, attrs, tipFn) {
+  const g = svgEl("g", { class: "pt" }, svg);
+  svgEl("circle", { cx: x, cy: y, r, class: "vis", ...attrs }, g);
+  svgEl("circle", { cx: x, cy: y, r: Math.max(r, 2.2), fill: "transparent" }, g);
+  hoverable(g, tipFn);
+  return g;
+}
+
+function chip(label, pressed, onClick, color) {
+  const b = el("button", { type: "button", class: "chip", "aria-pressed": String(pressed) });
+  if (color) {
+    const sw = el("i", { class: "sw" });
+    sw.style.background = cssVar(color);
+    b.appendChild(sw);
+  }
+  b.appendChild(document.createTextNode(label));
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return b;
+}
+
+function drawLosses(team) {
+  resetMapState(currentTeam);
+  const sel = $("loss-player");
+  const counts = {};
+  for (const l of team.losses) counts[cleanName(l[2])] = (counts[cleanName(l[2])] || 0) + 1;
+  const players = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  sel.replaceChildren(el("option", { value: "" }, t("allPlayers")), ...players.map((p) => el("option", { value: p }, `${p} (${counts[p]})`)));
+  sel.value = mapState.lossPlayer;
+  sel.onchange = () => {
+    mapState.lossPlayer = sel.value;
+    drawLosses(team);
+  };
+  $("loss-kinds").replaceChildren(
+    chip(t("allTypes"), mapState.lossKind < 0, () => { mapState.lossKind = -1; drawLosses(team); }),
+    ...LOSS_KINDS.map((k, i) => chip(tt("lossKinds", k), mapState.lossKind === i, () => { mapState.lossKind = i; drawLosses(team); }))
+  );
+
+  const svg = pitch($("loss-map"), 0, 60);
+  const c = cssVar("--bad");
+  const match = (l) => (!mapState.lossPlayer || cleanName(l[2]) === mapState.lossPlayer) && (mapState.lossKind < 0 || l[4] === mapState.lossKind);
+  const shown = team.losses.filter(match);
+  const focused = mapState.lossPlayer || mapState.lossKind >= 0;
+  // Context first (faded), then the filtered points on top.
+  if (focused) for (const l of team.losses) if (!match(l)) svgEl("circle", { cx: l[0], cy: l[1], r: 0.7, fill: cssVar("--context"), "fill-opacity": 0.35 }, svg);
+  for (const l of shown) {
+    point(svg, l[0], l[1], 0.95, { fill: c, "fill-opacity": 0.7 }, (e) =>
+      showTip(e, cleanName(l[2]), `${tt("lossKinds", LOSS_KINDS[l[4]])} · ${l[3] + 1}'`, `vs ${shortTeam(l[5])}`));
+  }
+  const ownThird = shown.filter((l) => l[0] < 40).length;
+  $("loss-sum").textContent = t("lossSum", { n: shown.length, m: team.matches.length, o: ownThird });
 }
 
 function drawConceded(team) {
-  const leg = $("conceded-legend");
-  leg.replaceChildren();
-  for (const [label, v] of [["legendOpen", "--text-secondary"], ["legendSetPiece", "--home"], ["legendCounter", "--away"]]) {
-    const s = el("span");
-    const sw = el("i", { class: "sw" });
-    sw.style.background = cssVar(v);
-    sw.style.borderRadius = "50%";
-    s.append(sw, document.createTextNode(t(label)));
-    leg.appendChild(s);
-  }
+  resetMapState(currentTeam);
+  const st = mapState;
+  document.querySelectorAll("#shot-side button").forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.dataset.side === st.side));
+    b.onclick = (e) => { e.stopPropagation(); st.side = b.dataset.side; drawConceded(team); };
+  });
+  $("shot-title").textContent = t(st.side === "against" ? "concededTitle" : "createdTitle");
+  const g = $("goals-only");
+  g.setAttribute("aria-pressed", String(st.goals));
+  g.onclick = (e) => { e.stopPropagation(); st.goals = !st.goals; drawConceded(team); };
+  $("shot-kinds").replaceChildren(
+    ...SHOT_KINDS.map(([k, col], i) => chip(tt("shotKinds", k), st.kinds.has(i), () => {
+      if (st.kinds.has(i) && st.kinds.size > 1) st.kinds.delete(i); else st.kinds.add(i);
+      drawConceded(team);
+    }, col))
+  );
+
   const svg = pitch($("conceded-map"), 60, 120);
-  const shots = [...team.shots_against].sort((a, b) => b[2] - a[2]);
-  for (const s of shots) {
-    const col = shotColor(s);
-    const c = svgEl("circle", {
-      cx: s[0], cy: s[1], r: Math.max(0.7, Math.sqrt(s[2]) * 4.2),
-      fill: s[3] ? col : "none", "fill-opacity": s[3] ? 0.85 : 0, stroke: col, "stroke-width": 0.35,
-    }, svg);
-    hoverable(c, (e) => showTip(e, `xG ${num(s[2], 2)}`, s[3] ? "⚽" : ""));
+  const all = st.side === "against" ? team.shots_against : team.shots_for;
+  const shown = all.filter((s) => st.kinds.has(s[4]) && (!st.goals || s[3])).sort((a, b) => b[2] - a[2]);
+  for (const s of shown) {
+    const col = cssVar(SHOT_KINDS[s[4]][1]);
+    point(svg, s[0], s[1], Math.max(0.7, Math.sqrt(s[2]) * 4.2),
+      { fill: s[3] ? col : "none", "fill-opacity": s[3] ? 0.85 : 0, stroke: col, "stroke-width": 0.35 },
+      (e) => showTip(e, `${cleanName(s[5])}${s[3] ? " ⚽" : ""}`, `xG ${num(s[2], 2)} · ${tt("shotKinds", SHOT_KINDS[s[4]][0])}${s[8] ? " · " + t("header") : ""}`, `${s[6] + 1}' · ${st.side === "against" ? "" : "vs "}${shortTeam(s[7])}`));
   }
+  const xg = shown.reduce((a, s) => a + s[2], 0);
+  const goals = shown.filter((s) => s[3]).length;
+  $("shot-sum").textContent = t("shotSum", { n: shown.length, xg: num(xg, 1), g: goals, m: team.matches.length });
 }
 
 function drawMetrics(team) {
@@ -379,7 +452,7 @@ function initDecisions() {
     exIndex = 0;
     drawExample();
   });
-  document.querySelectorAll(".chip").forEach((c) =>
+  document.querySelectorAll(".chip[data-kind]").forEach((c) =>
     c.addEventListener("click", () => {
       exKind = c.dataset.kind;
       exIndex = 0;
@@ -407,7 +480,7 @@ function openExamples(player) {
 }
 
 function drawExample() {
-  document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.kind === exKind)));
+  document.querySelectorAll(".chip[data-kind]").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.kind === exKind)));
   const list = exList();
   const box = $("ex-pitch");
   if (!list.length) {
@@ -416,7 +489,7 @@ function drawExample() {
     return;
   }
   const ex = list[exIndex];
-  $("ex-label").textContent = t("exLabel", { team: shortTeam(ex.team), minute: ex.minute, i: exIndex + 1, n: list.length });
+  $("ex-label").textContent = t("exLabel", { team: shortTeam(ex.team), minute: ex.minute + 1, i: exIndex + 1, n: list.length });
 
   const leg = $("ex-legend");
   leg.replaceChildren();
@@ -555,7 +628,7 @@ function drawAll(tab) {
 
 lang = detectLang();
 applyStatic();
-fetch("data.json?v=2")
+fetch("data.json?v=3")
   .then((r) => r.json())
   .then((data) => {
     DATA = data;
