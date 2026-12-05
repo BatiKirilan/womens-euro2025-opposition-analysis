@@ -1,9 +1,9 @@
-# womens-euro-2025-opposition
+# womens-euro2025-opposition-analysis
 
 Automated opposition reports for all 16 teams at the Women's Euro 2025, and a pass
 decision-quality model built on StatsBomb 360 freeze frames.
 
-**Interactive dashboard (EN/TR/IT):** https://batikirilan.github.io/womens-euro-2025-opposition/
+**Interactive dashboard (EN/TR/IT):** https://batikirilan.github.io/womens-euro2025-opposition-analysis/
 
 ![A missed option: chosen pass vs the best option in the freeze frame](reports/figures/decision_moment.png)
 
