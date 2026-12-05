@@ -45,16 +45,21 @@ EV(option) = P(arrives) × V(ball there) − (1 − P(arrives)) × V_opponent(ba
 
 ## Model checks
 
-| | |
+**Every report, team profile and player score describes Women's Euro 2025 matches only.**
+Two earlier tournaments with 360 data (2023 Women's World Cup, Women's Euro 2022) are used
+in the background, to train the models and as the reference for "expected" decisions. This
+lets the completion model be tested on a tournament it has never seen.
+
+| Check | Result |
 |---|---|
-| Completion model, held-out tournament (all 20,127 Euro 2025 passes) | AUC **0.929** (distance-only baseline 0.775), Brier 0.082 |
+| Completion model on an unseen tournament (all 20,127 Euro 2025 passes) | AUC **0.929** (distance-only baseline 0.775), Brier 0.082 |
 | Training data | 61,589 passes with 360 frames from the 2023 Women's World Cup and Euro 2022 |
+| Euro 2025 only, 5-fold cross-validation by match | AUC 0.925: the result does not depend on the older tournaments |
 | Calibration | predicted and actual completion within 6 points in every decile; slightly pessimistic for risky passes (see the Method tab) |
 | Player score reliability | split-half r = 0.39 (17 players with 120+ scored passes) |
 
-The completion model never sees a Euro 2025 match during training. Player scores from a
-single tournament are noisy: treat them as a way to pick clips for video review, not a
-verdict.
+Player scores from a single tournament are noisy: treat them as a way to pick clips for
+video review, not a verdict.
 
 ## Pipeline
 
