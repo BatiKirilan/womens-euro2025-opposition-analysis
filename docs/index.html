@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Women's Euro 2025: opposition reports and pass decision quality</title>
+<meta name="description" content="Automated opposition reports and a pass decision-quality model built on StatsBomb 360 data from the Women's Euro 2025.">
+<link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+<div class="viz-root">
+  <header class="top">
+    <div>
+      <h1 data-i18n="title">Women's Euro 2025 opposition lab</h1>
+      <p class="sub"><span data-i18n="subtitle"></span>
+        <a href="https://github.com/BatiKirilan/womens-euro-2025-opposition" data-i18n="codeLink">Code and method on GitHub</a></p>
+    </div>
+    <div class="controls">
+      <div class="langs" role="group" data-i18n-aria="language" aria-label="Language">
+        <button type="button" data-lang="en" lang="en">EN</button>
+        <button type="button" data-lang="tr" lang="tr">TR</button>
+        <button type="button" data-lang="it" lang="it">IT</button>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" data-tab="report" data-i18n="tabReport">Opposition report</button>
+        <button role="tab" aria-selected="false" data-tab="decisions" data-i18n="tabDecisions">Decision quality</button>
+        <button role="tab" aria-selected="false" data-tab="method" data-i18n="tabMethod">Method</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Opposition report -->
+    <section id="tab-report" class="tab" role="tabpanel">
+      <div class="filters">
+        <label><span data-i18n="opponent">Opponent</span> <select id="team-select"></select></label>
+      </div>
+
+      <div class="card">
+        <div class="team-head">
+          <h2 id="team-name"></h2>
+          <span class="meta" id="team-meta"></span>
+        </div>
+        <ul class="results" id="team-results"></ul>
+      </div>
+
+      <div class="grid two">
+        <div class="card">
+          <h2 data-i18n="exploitTitle">Where to hurt them</h2>
+          <p class="note" data-i18n="planNote"></p>
+          <ul class="plan exploit" id="plan-exploit"></ul>
+        </div>
+        <div class="card">
+          <h2 data-i18n="bewareTitle">What to stop</h2>
+          <p class="note" data-i18n="planNote"></p>
+          <ul class="plan beware" id="plan-beware"></ul>
+        </div>
+      </div>
+
+      <div class="grid two">
+        <figure class="card">
+          <figcaption><h2 data-i18n="routesTitle">How they reach the final third</h2><p data-i18n="routesNote"></p></figcaption>
+          <div class="lanes" id="lanes"></div>
+          <div id="loss-map" class="chart pitch-half" style="margin-top:16px"></div>
+          <p class="note" data-i18n="lossNote"></p>
+        </figure>
+        <figure class="card">
+          <figcaption><h2 data-i18n="concededTitle">Where they concede chances</h2><p data-i18n="concededNote"></p></figcaption>
+          <div class="legend" id="conceded-legend"></div>
+          <div id="conceded-map" class="chart pitch-half"></div>
+        </figure>
+      </div>
+
+      <div class="grid two">
+        <div class="card">
+          <h2 data-i18n="profileTitle">Team profile</h2>
+          <p class="note" data-i18n="profileNote"></p>
+          <div class="metrics-group" id="metrics"></div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="playersTitle">Key players</h2>
+          <p class="note" data-i18n="playersNote"></p>
+          <div class="overflow"><table class="data" id="key-table"></table></div>
+          <h2 style="margin-top:18px" data-i18n="progTitle">Main ball progressors</h2>
+          <div class="overflow"><table class="data" id="prog-table"></table></div>
+          <h2 style="margin-top:18px" data-i18n="dmTitle">Best and worst pass decisions</h2>
+          <p class="note" data-i18n="dmNote"></p>
+          <div class="overflow"><table class="data" id="dm-table"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Decision quality -->
+    <section id="tab-decisions" class="tab" role="tabpanel" hidden>
+      <div class="grid two">
+        <div class="card">
+          <h2 data-i18n="dqTitle">Pass decision quality</h2>
+          <ol class="howto">
+            <li data-i18n="how1"></li>
+            <li data-i18n="how2"></li>
+            <li data-i18n="how3"></li>
+            <li data-i18n="how4"></li>
+          </ol>
+        </div>
+        <figure class="card">
+          <figcaption><h2 data-i18n="exTitle">Decision moments</h2><p data-i18n="exNote"></p></figcaption>
+          <div class="ex-nav">
+            <label class="filters" style="margin:0"><span data-i18n="player">Player</span> <select id="ex-player"></select></label>
+            <button type="button" class="chip" data-kind="good" aria-pressed="true" data-i18n="exGood">Good calls</button>
+            <button type="button" class="chip" data-kind="missed" aria-pressed="false" data-i18n="exMissed">Missed options</button>
+          </div>
+          <div class="ex-nav">
+            <button type="button" class="btn" id="ex-prev" aria-label="Previous">‹</button>
+            <button type="button" class="btn" id="ex-next" aria-label="Next">›</button>
+            <span class="note" id="ex-label"></span>
+          </div>
+          <div class="legend ex-legend" id="ex-legend"></div>
+          <div id="ex-pitch" class="chart"></div>
+        </figure>
+      </div>
+      <div class="card overflow">
+        <h2 data-i18n="tableTitle">All players (min. 80 scored passes)</h2>
+        <p class="note" data-i18n="tableNote"></p>
+        <table class="data sortable" id="dq-table"></table>
+      </div>
+    </section>
+
+    <!-- Method -->
+    <section id="tab-method" class="tab" role="tabpanel" hidden>
+      <div class="kpis" id="model-kpis"></div>
+      <div class="grid two">
+        <figure class="card">
+          <figcaption><h2 data-i18n="calTitle">Pass completion model: calibration</h2><p data-i18n="calNote"></p></figcaption>
+          <div id="cal-chart" class="chart"></div>
+        </figure>
+        <figure class="card">
+          <figcaption><h2 data-i18n="valueTitle">Possession value</h2><p data-i18n="valueNote"></p></figcaption>
+          <div id="value-map" class="chart"></div>
+        </figure>
+      </div>
+      <div class="card">
+        <h2 data-i18n="limitsTitle">Limits</h2>
+        <ul class="howto">
+          <li data-i18n="limit1"></li>
+          <li data-i18n="limit2"></li>
+          <li data-i18n="limit3"></li>
+          <li data-i18n="limit4"></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span data-i18n="dataLabel">Data:</span> <a href="https://github.com/statsbomb/open-data">StatsBomb Open Data</a> (Women's Euro 2025, Women's World Cup 2023, Women's Euro 2022, with 360 freeze frames).
+  </footer>
+  <div class="tooltip" id="tooltip" role="status" hidden></div>
+</div>
+<script src="i18n.js?v=2"></script>
+<script src="app.js?v=2"></script>
+</body>
+</html>
