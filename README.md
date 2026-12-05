@@ -1,101 +1,57 @@
-# womens-euro2025-opposition-analysis
+# Women's Euro 2025: opposition analysis
 
-Automated opposition reports for all 16 teams at the Women's Euro 2025, and a pass
-decision-quality model built on StatsBomb 360 freeze frames.
+Automated pre-match opposition reports for all 16 teams, plus a model that scores every
+pass decision using StatsBomb 360 freeze frames.
 
-**Interactive dashboard (EN/TR/IT):** https://batikirilan.github.io/womens-euro2025-opposition-analysis/
+### [▶ Open the interactive dashboard](https://batikirilan.github.io/womens-euro2025-opposition-analysis/) · English, Türkçe, Italiano
 
-![A missed option: chosen pass vs the best option in the freeze frame](reports/figures/decision_moment.png)
+<table>
+  <tr>
+    <td width="50%"><img src="reports/figures/decision_moment.png" alt="Chosen pass versus the best option in a freeze frame"></td>
+    <td width="50%"><img src="reports/figures/decision_ranking.png" alt="Best pass decision-makers at the tournament"></td>
+  </tr>
+</table>
 
-## What it does
+## What's inside
 
-**1. Opposition report, one per team.** Pick an opponent and get what an analyst would hand
-to the coaching staff before the match:
+**Opposition report.** Pick an opponent and get what an analyst hands the coaching staff:
+where to hurt them and what to stop (generated from their rank among the 16 teams), how
+they reach the final third, where they lose the ball, where they concede chances, a
+25-metric profile and their key players.
 
-- *Where to hurt them* and *what to stop*: game-plan points generated from where the team
-  ranks among the 16 (ball losses in their own third, completion under pressure, xG
-  conceded from crosses, set pieces and counters, line height, main attacking channel,
-  pressing intensity...).
-- How they reach the final third (left / centre / right) and where they lose the ball in
-  their own half.
-- Where they concede chances, split into open play, set pieces and counter-attacks.
-- A 25-metric team profile against the rest of the tournament.
-- Key players: xG + xA, ball progressors, best and worst decision-makers.
-
-**2. Pass decision quality.** At the moment of every open-play pass the 360 frame shows where
-the visible players stand. Every visible teammate is an option, and each option is scored:
+**Pass decision quality.** At every open-play pass, each visible teammate is an option:
 
 ```
-EV(option) = P(arrives) × V(ball there) − (1 − P(arrives)) × V_opponent(ball there)
+value of an option = P(pass arrives) × value of the ball there − P(lost) × value for the opponent
 ```
 
-- `P(arrives)` comes from a gradient-boosted completion model on 360 features: pressure on
-  the passer, defenders near the passing lane, distance to the receiver's marker,
-  defenders goal-side of the receiver.
-- `V` is a possession-value surface: the chance that the possession ends in a goal, given
-  where the team has the ball (trained on 437,000 events).
-- The pass actually played is matched to the nearest teammate. Its **decision score** is
-  `(EV chosen − mean EV) / (best EV − mean EV)`: 1 = best option, 0 = an average one.
-- Raw scores favour centre-backs (options at the back differ little in value), so every
-  pass is compared with passes from the same pitch zone under the same pressure. The
-  correlation between a player's score and their average pitch position drops from −0.53
-  to 0.09 after this adjustment.
+`P(pass arrives)` comes from a model on 360 features (pressure on the passer, defenders in
+the lane, the receiver's marker). The decision score compares the pass played with the best
+option, against passes from the same zone under the same pressure.
 
-![Top decision-makers](reports/figures/decision_ranking.png)
-
-## Model checks
-
-**Every report, team profile and player score describes Women's Euro 2025 matches only.**
-Two earlier tournaments with 360 data (2023 Women's World Cup, Women's Euro 2022) are used
-in the background, to train the models and as the reference for "expected" decisions. This
-lets the completion model be tested on a tournament it has never seen.
+## Results
 
 | Check | Result |
 |---|---|
-| Completion model on an unseen tournament (all 20,127 Euro 2025 passes) | AUC **0.929** (distance-only baseline 0.775), Brier 0.082 |
-| Training data | 61,589 passes with 360 frames from the 2023 Women's World Cup and Euro 2022 |
-| Euro 2025 only, 5-fold cross-validation by match | AUC 0.925: the result does not depend on the older tournaments |
-| Calibration | predicted and actual completion within 6 points in every decile; slightly pessimistic for risky passes (see the Method tab) |
-| Player score reliability | split-half r = 0.39 (17 players with 120+ scored passes) |
+| Pass model on an unseen tournament (20,127 Euro 2025 passes) | AUC **0.929**, distance-only baseline 0.775 |
+| Same model trained on Euro 2025 only (5-fold by match) | AUC 0.925 |
+| Player score reliability (split-half) | r = 0.39: one tournament is a small sample, use it to pick clips for video review |
 
-Player scores from a single tournament are noisy: treat them as a way to pick clips for
-video review, not a verdict.
+Reports and scores cover Euro 2025 only. The 2023 Women's World Cup and Euro 2022 are used
+in the background to train the models.
 
-## Pipeline
-
-```
-StatsBomb open data (JSON)
-  -> oppo.data       download, flatten events and 360 frames -> Parquet, DuckDB views
-  -> oppo.value      possession value surface
-  -> oppo.decisions  360 features (vectorised joins), completion model, option EVs, scores
-  -> oppo.team       team profiles and tournament ranks
-  -> oppo.report     game-plan rules, player tables -> docs/data.json
-  -> docs/           static dashboard (vanilla JS + SVG), EN/TR/IT
-```
-
-5.4 million player positions from 126 matches; the full build runs in about ten seconds
-after the download.
+## Run it
 
 ```bash
 uv venv && uv pip install -e ".[dev]" matplotlib
-oppo download   # ~1 GB of JSON from the StatsBomb open-data repository
-oppo build      # trains the models and writes docs/data.json
-python scripts/make_figures.py
+oppo download && oppo build   # StatsBomb data -> Parquet/DuckDB -> models -> docs/data.json
 pytest
 ```
 
-## Limits
+Code: `src/oppo` (data pipeline, possession value, decision model, team profiles, report
+rules). Dashboard: `docs/` (vanilla JS + SVG).
 
-- 360 frames only show players inside the broadcast camera view; options off screen are
-  missing.
-- Options are passes to a teammate's feet. Carries, shots and passes into space are not
-  scored as alternatives.
-- Failed passes are recorded where the ball was lost, not where it was aimed, which makes
-  the completion model slightly optimistic for tightly marked receivers.
-- One upstream 360 file (Women's Euro 2022, match 3845506) is corrupt and is skipped.
+**Limits:** 360 frames only show players in the camera view; options are passes to feet
+(no carries or passes into space); failed passes are logged where the ball was lost.
 
-## Data
-
-[StatsBomb Open Data](https://github.com/statsbomb/open-data): Women's Euro 2025, Women's
-World Cup 2023 and Women's Euro 2022, events and 360 freeze frames. Used under the
-StatsBomb open data licence.
+Data: [StatsBomb Open Data](https://github.com/statsbomb/open-data).
